@@ -48,6 +48,8 @@
 .status-dot{width:7px;height:7px;border-radius:999px;background:var(--ink-faint)}
 .badge.live{background:var(--brand-soft);color:var(--brand)}
 .badge.live .status-dot{background:var(--brand)}
+.discovery-status{margin:0;padding:12px 24px;border-top:1px solid var(--rule)}
+.discovery-status:empty{display:none}
 .options{border-top:1px solid var(--rule);padding:14px 24px}
 .options summary{cursor:pointer;font-weight:600;font-size:14px}
 .options-inner{padding-top:14px}
