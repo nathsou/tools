@@ -48,7 +48,7 @@ test('format 8 CTR vault directory fallback and incorrect-password recovery',asy
   await page.getByRole('button',{name:'List view'}).click();await expect(page.locator('.file-row')).toHaveCount(9);
   await page.getByLabel('Find in this folder').fill('field');await expect(page.locator('.file-row')).toHaveCount(2);
   await page.getByRole('button',{name:'Open Field notes.txt',exact:true}).click();await expect(page.locator('.reader')).toContainText('FIELD NOTES');
-  await page.keyboard.press('Escape');await page.getByRole('button',{name:'Lock vault',exact:true}).click();await expect(page.getByLabel('Vault password')).toBeVisible();await expect(page.locator('.reader')).toHaveCount(0);
+  await page.getByRole('button',{name:'Lock vault',exact:true}).click();await expect(page.getByLabel('Vault password')).toBeVisible();await expect(page.locator('.reader')).toHaveCount(0);
   await passwordUnlock(page);await expect(page.getByRole('heading',{name:'All files',exact:true})).toBeVisible();
 });
 
@@ -678,7 +678,7 @@ for(const fixture of ['gcm','ctr','legacy'])test(`${fixture} creates, renames, m
   await fileAction(page,long,'Rename');await page.getByLabel('New name').fill('Short.txt');await page.getByRole('dialog').getByRole('button',{name:'Rename',exact:true}).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);await page.getByRole('button',{name:'Open Short.txt',exact:true}).click();await expect(page.locator('.reader')).toContainText('FIELD NOTES');
   expect(await nativeBytes(page,importPath('Short.txt',destinationId).path)).toEqual(original);
-  await fileAction(page,'Short.txt','Delete');await page.getByRole('button',{name:'Delete permanently',exact:true}).click();await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.keyboard.press('Escape');await fileAction(page,'Short.txt','Delete');await page.getByRole('button',{name:'Delete permanently',exact:true}).click();await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('button',{name:'Open Short.txt',exact:true})).toHaveCount(0);expect(await nativeHas(page,importPath('Short.txt',destinationId).path)).toBe(false);
   await page.locator('.breadcrumbs button').first().click();
   const wordsId=await folderId(page,'Words & thoughts'),wordsCipher=await nativeBytes(page,importPath('Across the chunks.txt',wordsId).path);
@@ -707,7 +707,7 @@ test('folder uploads preserve hierarchy and empty folders, merge folders and ret
   const uploaded=await folderId(page,'Upload folder'),nested=await folderId(page,'Nested',uploaded);
   expect(decryptReference(await nativeBytes(page,importPath('.hidden.txt',nested).path),fixtureRaw,'SIV_GCM').toString()).toBe('Hidden document');
   expect(await page.evaluate(async()=>await(await(await(await navigator.storage.getDirectory()).getDirectoryHandle('Upload folder')).getFileHandle('Note.txt')).getFile().then(file=>file.text()))).toBe('Root document');
-  await page.locator('.breadcrumbs button').first().click();await page.getByRole('button',{name:'Add folder',exact:true}).click();await expect(page.getByText('Folder imported. Added 3 files.',{exact:true})).toBeVisible();
+  await page.keyboard.press('Escape');await page.locator('.breadcrumbs button').first().click();await page.getByRole('button',{name:'Add folder',exact:true}).click();await expect(page.getByText('Folder imported. Added 3 files.',{exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Open Upload folder',exact:true}).click();await expect(page.getByRole('button',{name:'Open Note (2).txt',exact:true})).toBeVisible();
 });
 
@@ -718,7 +718,7 @@ test('bulk selection and drag-and-drop move encrypted files, including symlinks 
   await page.getByRole('button',{name:'Open Northern light.png',exact:true}).dragTo(page.getByRole('button',{name:'Open Target',exact:true}));
   await expect(page.getByText('Moved 1 item.',{exact:true})).toBeVisible();await page.getByRole('button',{name:'Open Target',exact:true}).click();
   await expect(page.getByRole('button',{name:'Open Northern light.png',exact:true})).toBeVisible();await page.getByRole('button',{name:'Open Link to field notes',exact:true}).click();await expect(page.locator('.reader')).toContainText('Field notes.txt');
-  await page.getByRole('button',{name:'List view'}).click();await page.getByRole('button',{name:'Select items',exact:true}).click();await page.getByRole('checkbox',{name:'Select all visible items',exact:true}).check();
+  await page.keyboard.press('Escape');await page.getByRole('button',{name:'List view'}).click();await page.getByRole('button',{name:'Select items',exact:true}).click();await page.getByRole('checkbox',{name:'Select all visible items',exact:true}).check();
   await page.getByRole('button',{name:'Delete selected',exact:true}).click();await page.getByRole('button',{name:'Delete permanently',exact:true}).click();await expect(page.getByRole('dialog')).toHaveCount(0);await expect(page.getByRole('heading',{name:'This folder is empty',exact:true})).toBeVisible();
 });
 

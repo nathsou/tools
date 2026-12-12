@@ -80,7 +80,7 @@ function updateEncrypt(){
   steps[0].classList.toggle('done',Boolean(encryptFile));steps[0].classList.toggle('current',!encryptFile);
   steps[1].classList.toggle('done',done);steps[1].classList.toggle('current',Boolean(encryptFile)&&!done);
   text('output-name',encryptFile?`${encryptFile.name}${AGE_EXTENSION}`:`file${AGE_EXTENSION}`);
-  text('summary-title',!encryptFile?'Choose a file to encrypt':!ready?(passphrase?'Add a passphrase':'Add public keys'):'Ready to encrypt');
+  text('summary-title',!encryptFile?'No file chosen yet':!ready?(passphrase?'Add a passphrase':'Add public keys'):'Ready to encrypt');
   text('summary-file',encryptFile?.name??'—');
   text('summary-method',passphrase?'Passphrase':count===1?'1 public key':`${count} public keys`);
   text('summary-output',`.age · ${armor?'armored text':'binary'}`);

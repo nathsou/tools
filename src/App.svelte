@@ -679,7 +679,7 @@
   </div>
 {/if}
 
-{#if previewOpen && selected && client && info}{#key selected.id}<Preview entry={selected} {client} {streaming} {streamingPending} {streamingError} onretryStreaming={prepareStreaming} {expanded} onclose={dismissPreview} onnext={()=>adjacent(1)} onprevious={()=>adjacent(-1)} ontoggle={toggleExpanded} canWrite={source?.type==='handle'&&!busy&&!loading} ondownload={download} downloadDisabled={busy||loading||migrationBusy} onsave={saveEditedText} oneditstate={state=>editor=state} onage={entry=>openAge('decrypt',entry)} position={selectedPosition} count={fileList.length} inert={settings||Boolean(manager)||Boolean(conversionEntry)||migrationOpen||Boolean(ageJob)}/>{/key}
+{#if previewOpen && selected && client && info}{#key selected.id}<Preview entry={selected} {client} {streaming} {streamingPending} {streamingError} onretryStreaming={prepareStreaming} {expanded} onclose={dismissPreview} onnext={()=>adjacent(1)} onprevious={()=>adjacent(-1)} ontoggle={toggleExpanded} canWrite={source?.type==='handle'&&!busy&&!loading} ondownload={download} downloadDisabled={busy||loading||migrationBusy} onsave={saveEditedText} oneditstate={state=>editor=state} onage={entry=>openAge('decrypt',entry)} position={selectedPosition} count={fileList.length} onpreferences={openSettings} onlock={lock} inert={settings||Boolean(manager)||Boolean(conversionEntry)||migrationOpen||Boolean(ageJob)}/>{/key}
   {#if (error||notice)&&!settings}<div class="viewer-toast" class:error={Boolean(error)} role={error?'alert':'status'}><span>{error||notice}</span><button class="icon-button" title="Dismiss" aria-label="Dismiss" onclick={()=>{error='';notice='';}}><Icon name="close" size={14}/></button></div>{/if}
 {/if}
 

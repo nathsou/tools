@@ -12,7 +12,7 @@
   import { imagePreview } from '../lib/images';
   import { decodeText } from '../lib/text';
   import { isAgeName } from '../lib/age';
-  let { entry, client, streaming, streamingPending, streamingError, onretryStreaming, onclose, onnext, onprevious, expanded, ontoggle,canWrite,ondownload,downloadDisabled,onsave,oneditstate,onage,position=0,count=1,inert=false }: { entry:VaultEntry; client:VaultClient; streaming:boolean; streamingPending:boolean; streamingError:string; onretryStreaming:()=>void; onclose:()=>void; onnext:()=>void; onprevious:()=>void; expanded:boolean; ontoggle:()=>void;canWrite:boolean;ondownload:(entry:VaultEntry)=>Promise<void>;downloadDisabled:boolean;onsave:(entry:VaultEntry,file:File,expected:EditFingerprint,signal:AbortSignal)=>Promise<void>;oneditstate:(state:{dirty:boolean;saving:boolean;discard:()=>void}|undefined)=>void;onage?:(entry:VaultEntry)=>void;position?:number;count?:number;inert?:boolean } = $props();
+  let { entry, client, streaming, streamingPending, streamingError, onretryStreaming, onclose, onnext, onprevious, expanded, ontoggle,canWrite,ondownload,downloadDisabled,onsave,oneditstate,onage,position=0,count=1,inert=false,onpreferences,onlock }: { entry:VaultEntry; client:VaultClient; streaming:boolean; streamingPending:boolean; streamingError:string; onretryStreaming:()=>void; onclose:()=>void; onnext:()=>void; onprevious:()=>void; expanded:boolean; ontoggle:()=>void;canWrite:boolean;ondownload:(entry:VaultEntry)=>Promise<void>;downloadDisabled:boolean;onsave:(entry:VaultEntry,file:File,expected:EditFingerprint,signal:AbortSignal)=>Promise<void>;oneditstate:(state:{dirty:boolean;saving:boolean;discard:()=>void}|undefined)=>void;onage?:(entry:VaultEntry)=>void;position?:number;count?:number;inert?:boolean;onpreferences:()=>void;onlock:()=>void } = $props();
   let root=$state<HTMLElement>();
   const onStage=$derived(entry.kind==='image'||entry.kind==='video'||entry.kind==='audio');
   const kindLabel=$derived(entry.kind==='symlink'?'Symbolic link':entry.kind==='text'?'Text':entry.kind==='image'?'Image':entry.kind==='video'?'Video':entry.kind==='audio'?'Audio':isAgeName(entry.name)?'age encrypted file':'File');
@@ -97,6 +97,9 @@
       <button class="icon-button" title="Previous file" aria-label="Previous file" disabled={count<2} onclick={onprevious}><Icon name="back" size={19}/></button>
       <button class="icon-button" title="Next file" aria-label="Next file" disabled={count<2} onclick={onnext}><Icon name="chevron" size={19}/></button>
       <button class="icon-button" title={expanded ? 'Hide details' : 'Show details'} aria-label={expanded ? 'Hide details' : 'Show details'} aria-pressed={expanded} onclick={ontoggle}><Icon name="info" size={19}/></button>
+      <span class="toolbar-divider"></span>
+      <button class="icon-button" title="Preferences" aria-label="Preferences" onclick={onpreferences}><Icon name="settings" size={19}/></button>
+      <button class="icon-button" title="Lock vault" aria-label="Lock vault" onclick={onlock}><Icon name="lock" size={19}/></button>
     </div>
   </header>
   {#if editing}<div class="editor-actions"><span role="status">{saving?'Saving encrypted file…':dirty?'Unsaved changes':'No changes'}</span><button class="small-button" onclick={cancelEdit}>{saving?'Cancel save':'Cancel edit'}</button><button class="small-button active" disabled={saving||!dirty} onclick={save}>Save changes</button></div>

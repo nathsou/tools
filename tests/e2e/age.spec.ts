@@ -149,7 +149,7 @@ test('Crypte exports vault files as age files and decrypts age files into the va
   await decrypt.getByRole('button',{name:'Save to this folder'}).click();
   await expect(decrypt.getByText('Saved “plan.txt” to this folder, encrypted by the vault.')).toBeVisible();
   await decrypt.getByRole('button',{name:'Close',exact:true}).click();
-  await page.getByRole('button',{name:'Open plan.txt',exact:true}).click();
+  await page.keyboard.press('Escape');await page.getByRole('button',{name:'Open plan.txt',exact:true}).click();
   await expect(page.locator('.reader')).toContainText('Secret plan, decrypted inside the vault.');
 
   await entryAction(page,'note.age','Decrypt age file…');

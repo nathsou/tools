@@ -22,7 +22,7 @@
 .zone-action{padding:7px 12px;border-radius:8px;border:1px solid var(--rule-strong);background:var(--card);font-size:13px;font-weight:600}
 .method{border:0;margin:0 0 20px;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .method label{position:relative;display:block;cursor:pointer}
-.method input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.method input{position:absolute;opacity:0;inset:0;margin:0;pointer-events:none}
 .method label>span{display:flex;flex-direction:column;height:100%;padding:14px 16px;border:1px solid var(--rule-strong);border-radius:12px;background:var(--card)}
 .method strong{font-size:15px}
 .method small{font-size:13px;color:var(--ink-faint)}
