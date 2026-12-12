@@ -48,7 +48,7 @@ test('format 8 CTR vault directory fallback and incorrect-password recovery',asy
   await page.getByRole('button',{name:'List view'}).click();await expect(page.locator('.file-row')).toHaveCount(9);
   await page.getByLabel('Find in this folder').fill('field');await expect(page.locator('.file-row')).toHaveCount(2);
   await page.getByRole('button',{name:'Open Field notes.txt',exact:true}).click();await expect(page.locator('.reader')).toContainText('FIELD NOTES');
-  await page.getByRole('button',{name:'Lock vault',exact:true}).click();await expect(page.getByLabel('Vault password')).toBeVisible();await expect(page.locator('.reader')).toHaveCount(0);
+  await page.keyboard.press('Escape');await page.getByRole('button',{name:'Lock vault',exact:true}).click();await expect(page.getByLabel('Vault password')).toBeVisible();await expect(page.locator('.reader')).toHaveCount(0);
   await passwordUnlock(page);await expect(page.getByRole('heading',{name:'All files',exact:true})).toBeVisible();
 });
 

@@ -1,6 +1,8 @@
 # Tools
 
-A collection of web-based tools by [nathsou](https://github.com/nathsou). The site is static, with an index at `/` and each tool at its own route.
+A collection of web-based tools by [nathsou](https://github.com/nathsou). The site is static, with a home page at `/` and each tool at its own route.
+
+The home page is a single drop target. Drop, paste or choose a file or folder and it suggests what to do next: encrypt or send a regular file, decrypt an `.age` file, unlock a vault folder, or create a vault. The chosen tool opens in a new tab and receives the file directly from the home tab through `postMessage` (same origin only), so nothing is uploaded. Every page shares a top bar with a command palette (**⌘/Ctrl K**) for jumping straight to an action, such as *Receive a file* or *Make a key pair*.
 
 | Tool | Route | Description |
 | --- | --- | --- |
@@ -51,7 +53,9 @@ Published site: [Tools](https://nathsou.github.io/tools/) · [Crypte](https://na
 
 ## Layout
 
-- `index.html` and `src/catalog.css`: tools index, with no JavaScript dependency.
+- `index.html`, `src/home/`: home page, file detection and actions.
+- `src/theme.css`: shared colours, type, top bar, buttons, fields and layout for every page.
+- `src/shell/palette.ts`: the command palette. `src/lib/handoff.ts`: hands a dropped file or folder to the tool tab that opens it, and reads `?mode=` intents.
 - `drop/index.html`, `src/drop/`: dependency-free direct file sharing; `drop/README.md`: usage, privacy and hosting guide.
 - `age/index.html`, `src/age/`: single-file age encryption; `age/README.md`: usage and security notes. `src/lib/age.ts` implements the age format and is shared with Crypte.
 - `cloudflare/`: optional Drop signaling Worker and deployment configuration.
@@ -61,6 +65,6 @@ Published site: [Tools](https://nathsou.github.io/tools/) · [Crypte](https://na
 - `vite.config.ts`: multi-page build and scoped offline asset manifest.
 - `tests/` and `scripts/`: synthetic fixtures, crypto reference checks, browser tests and inspection scripts.
 
-To add a tool, give it a directory with an `index.html`, add that entry to Vite's build inputs, and add a card to the index. Scope any new service worker to that tool's route.
+To add a tool, give it a directory with an `index.html`, add that entry to Vite's build inputs, and add a tile and any actions to the home page (`index.html`, `src/home/main.ts`) and its commands to `src/shell/palette.ts`. Scope any new service worker to that tool's route.
 
 See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md) for project and third-party licensing.

@@ -3,23 +3,70 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="A collection of web tools. Manage a local vault with Crypte, share files directly between browsers with Drop, or encrypt a single file with Age." />
-  <meta name="theme-color" content="#f8f9f4" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none';" />
+  <meta name="description" content="Private tools for your files. Drop a file to encrypt it with age, send it to another browser with Drop, or open an encrypted vault with Crypte." />
+  <meta name="theme-color" content="#f6f6f3" />
+  <meta name="referrer" content="no-referrer" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none';" />
   <link rel="icon" href="./tools.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="./src/catalog.css" />
-  <title>Tools — nathsou</title>
+  <link rel="stylesheet" href="./src/home/style.css" />
+  <title>Tools — private tools for your files</title>
 </head>
 <body>
-  <div class="catalog-shell">
-    <header class="catalog-header"><a class="catalog-brand" href="./" aria-label="Tools home"><img src="./tools.svg" alt="" width="32" height="32"/>Tools<span class="brand-dot">.</span></a><a class="repository-link" href="https://github.com/nathsou/tools">Source on GitHub <span aria-hidden="true">↗</span></a></header>
-    <main>
-      <section class="catalog-intro" aria-labelledby="catalog-title"><p class="eyebrow">A COLLECTION BY NATHSOU</p><h1 id="catalog-title">Tools for your browser.</h1><p class="intro-description">Small, focused apps for working with your files. Open a tool and get started.</p></section>
-      <section class="catalog-tools" aria-labelledby="tools-title"><div class="section-heading"><h2 id="tools-title">Available tools</h2><span>03 tools</span></div>
-        <div class="tool-grid"><a class="tool-card" href="./crypte/" aria-label="Open Crypte"><div class="card-top"><span class="tool-icon"><svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14v3"/></svg></span><span class="tool-category">FILES &amp; PRIVACY</span></div><h3>Crypte<span class="brand-dot">.</span></h3><p>Open Cryptomator and UVF vaults. Browse media, edit text, organize files, and migrate between formats.</p><div class="tool-tags"><span>Runs locally</span><span>No backend</span></div><div class="card-bottom"><span>Open Crypte</span><span class="card-arrow" aria-hidden="true">↗</span></div></a><a class="tool-card" href="./drop/" aria-label="Open Drop"><div class="card-top"><span class="tool-icon" aria-hidden="true">↗</span><span class="tool-category">FILES &amp; PRIVACY</span></div><h3>Drop<span class="brand-dot">.</span></h3><p>Send a file straight to another browser. Pair your devices, approve the transfer, and keep your files off the server.</p><div class="tool-tags"><span>Direct connection</span><span>Encrypted transfer</span></div><div class="card-bottom"><span>Open Drop</span><span class="card-arrow" aria-hidden="true">↗</span></div></a><a class="tool-card" href="./age/" aria-label="Open Age"><div class="card-top"><span class="tool-icon"><svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><rect x="9" y="13" width="6" height="5" rx="1"/><path d="M10.5 13v-1.5a1.5 1.5 0 0 1 3 0V13"/></svg></span><span class="tool-category">FILES &amp; PRIVACY</span></div><h3>Age<span class="brand-dot">.</span></h3><p>Encrypt one file with a passphrase or public keys. Standard age format, compatible with the age command-line tools.</p><div class="tool-tags"><span>Runs locally</span><span>Open format</span></div><div class="card-bottom"><span>Open Age</span><span class="card-arrow" aria-hidden="true">↗</span></div></a></div>
-      </section>
-    </main>
-    <footer class="catalog-footer"><span>Built for the web.</span><span>Open source · <a href="https://github.com/nathsou/tools">nathsou/tools</a></span></footer>
-  </div>
+  <header class="tools-bar">
+    <a class="tools-brand" href="./" aria-label="Tools home"><svg class="tools-mark" viewBox="0 0 26 26" aria-hidden="true"><rect x="1" y="1" width="24" height="24" rx="7"/><path d="M8 13h10M13 8v10" stroke-width="2.2" stroke-linecap="round"/></svg>tools</a>
+    <nav class="tools-nav" aria-label="Tools"><a href="./" aria-current="page">Home</a><a href="./crypte/">Crypte</a><a href="./drop/">Drop</a><a href="./age/">Age</a></nav>
+    <button class="tools-search" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M16 16l5 5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0"/></svg><span>Search actions</span><kbd>⌘K</kbd></button>
+    <span class="tools-local"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/><path d="m9 12 2 2 4-4"/></svg><span class="label-long">Everything stays on this device</span></span>
+  </header>
+  <main class="page">
+    <div class="columns">
+      <div class="main home-main">
+        <div class="home-intro">
+          <h1>Drop a file. Pick what happens next.</h1>
+          <p>Start from what you have, not from which tool to open. Your file is read in this tab and handed to the tool you choose. Nothing is uploaded.</p>
+        </div>
+        <noscript><p class="notice">The tools need JavaScript. Open <a href="./crypte/">Crypte</a>, <a href="./drop/">Drop</a> or <a href="./age/">Age</a> directly.</p></noscript>
+        <section id="drop-target" class="drop-target" aria-label="Choose a file">
+          <span class="drop-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M4 14v5h16v-5"/></svg></span>
+          <div class="drop-copy"><strong>Drop a file or a vault folder anywhere</strong><span>Or paste a Drop invitation link.</span></div>
+          <button id="choose-file" class="btn" type="button">Choose file</button>
+          <button id="choose-folder" class="btn" type="button">Choose folder</button>
+          <input id="file-input" class="visually-hidden" type="file" tabindex="-1" aria-label="File to use" />
+          <input id="folder-input" class="visually-hidden" type="file" tabindex="-1" webkitdirectory multiple aria-label="Folder to use" />
+        </section>
+        <p id="notice" class="notice" role="alert" hidden></p>
+        <section id="detected" class="card detected" aria-labelledby="detected-name" hidden>
+          <div class="detected-head">
+            <span id="detected-badge" class="file-badge" aria-hidden="true"></span>
+            <div class="detected-text"><h2 id="detected-name"></h2><p id="detected-meta"></p></div>
+            <button id="clear" class="btn btn-quiet btn-small" type="button">Clear</button>
+          </div>
+          <ul id="actions" class="actions" aria-label="What you can do"></ul>
+        </section>
+        <section class="tool-tiles" aria-labelledby="tools-title">
+          <h2 id="tools-title">Or start from a tool</h2>
+          <div class="tile-grid">
+            <a class="tile" href="./crypte/" aria-label="Open Crypte"><strong>Crypte</strong><span>Open, browse and migrate Cryptomator and UVF vaults.</span></a>
+            <a class="tile" href="./drop/" aria-label="Open Drop"><strong>Drop</strong><span>Send a file straight to another browser, with no upload.</span></a>
+            <a class="tile" href="./age/" aria-label="Open Age"><strong>Age</strong><span>Seal one file with a passphrase or public keys.</span></a>
+          </div>
+        </section>
+      </div>
+      <aside class="side">
+        <section class="card side-card" aria-labelledby="recents-title">
+          <div class="side-head"><h2 id="recents-title">Recent vaults</h2><a href="./crypte/?mode=create">New vault</a></div>
+          <ul id="recents" class="recents"></ul>
+          <p id="recents-empty" class="help">Vaults you open in Crypte appear here.</p>
+          <p id="recents-note" class="help" hidden>Folders are remembered on this device. Passwords never are.</p>
+        </section>
+        <section class="card side-card" aria-labelledby="privacy-title">
+          <h2 id="privacy-title">How it stays private</h2>
+          <ul class="checks"><li>Encryption runs in your browser tab</li><li>No server, account or analytics</li><li>Open formats: Cryptomator, UVF and age</li></ul>
+        </section>
+      </aside>
+    </div>
+  </main>
+  <footer class="site-foot"><span>Open source · <a href="https://github.com/nathsou/tools">nathsou/tools</a></span><span>A collection by <a href="https://github.com/nathsou">nathsou</a></span></footer>
+  <script type="module" src="./src/home/main.ts"></script>
 </body>
 </html>

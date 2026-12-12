@@ -1,6 +1,8 @@
 import { Peer } from './peer';
 import { Transfer, type Sink } from './transfer';
 import { credentials, DEFAULT_STUN, formatBytes, MEMORY_LIMIT, newSecret, stunServers, type FileOffer } from './protocol';
+import { receiveHandoff, takeMode } from '../lib/handoff';
+import { installPalette } from '../shell/palette';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const show = (id: string, visible = true) => { $(id).hidden = !visible; };
@@ -21,6 +23,8 @@ let generation = 0;
 let objectURL: string | undefined;
 let started = 0;
 let incoming: FileOffer | undefined;
+let expiryTimer: ReturnType<typeof setInterval> | undefined;
+const stepLabels = { host: ['Choose a file', 'Invite a device', 'They accept', 'Transfer'], guest: ['Open the invitation', 'Connect', 'Accept the file', 'Receive'] };
 const base = new URL('./', location.href);
 base.hash = ''; base.search = '';
 const endpoint = new URL('api', base);
@@ -29,8 +33,27 @@ const picker = (window as typeof window & {
   showSaveFilePicker?: (options: { suggestedName: string }) => Promise<{ createWritable(): Promise<Sink> }>;
 }).showSaveFilePicker;
 
+function stage(active: number) {
+  const labels = stepLabels[role];
+  [...$('stepper').children].forEach((item, index) => {
+    if (item.textContent !== labels[index]) item.textContent = labels[index];
+    item.className = index < active ? 'done' : index === active ? 'current' : '';
+    if (index === active) item.setAttribute('aria-current', 'step'); else item.removeAttribute('aria-current');
+  });
+}
+function stopExpiry() { clearInterval(expiryTimer); expiryTimer = undefined; }
+function startExpiry() {
+  stopExpiry();
+  const deadline = Date.now() + 10 * 60_000;
+  const tick = () => {
+    const left = Math.max(0, Math.round((deadline - Date.now()) / 1000));
+    text('invite-expiry', left ? `in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'now. Create a new one');
+    if (!left) stopExpiry();
+  };
+  tick(); expiryTimer = setInterval(tick, 1000);
+}
 function status(message: string, label?: string) {
-  text('connection-status', message);
+  text('status-text', message);
   if (label) text('badge-label', label);
   $('status-badge').classList.toggle('live', label === 'Connected' || label === 'Transferring');
 }
@@ -41,6 +64,8 @@ function error(value: unknown) {
 function panel(id: string) {
   for (const name of panels) show(name, name === id);
   show('reset', id !== 'setup');
+  show('direction', id === 'setup');
+  if (id !== 'invited') stopExpiry();
 }
 function busyControls(busy: boolean) {
   button('send-file').disabled = busy;
@@ -69,6 +94,7 @@ function reset() {
   button('connect-answer').disabled = false;
   panel('setup');
   mode('host');
+  text('invite-expiry', 'in 10 minutes');
   status(backend ? 'Ready when you are. Files always travel directly.' : 'Static hosting detected. Manual pairing works here without a signaling server.', 'Not connected');
   text('reset', 'Cancel invitation');
 }
@@ -77,6 +103,7 @@ function mode(next: 'host' | 'guest') {
   button('send-mode').setAttribute('aria-pressed', String(role === 'host'));
   button('receive-mode').setAttribute('aria-pressed', String(role === 'guest'));
   show('send-setup', role === 'host'); show('join-form', role === 'guest');
+  stage(role === 'host' && file ? 1 : 0);
 }
 function discoverySettings() {
   const enabled = input('discovery').checked;
@@ -94,6 +121,9 @@ function selectFile(selected?: File) {
   text('selection-detail', `${formatBytes(selected.size)} · Click to choose another file`);
   text('send-name', selected.name);
   text('send-size', formatBytes(selected.size));
+  text('preview-name', selected.name); text('preview-size', `${formatBytes(selected.size)} · sent directly from this browser`);
+  $('drop-zone').classList.add('chosen');
+  if (!$('setup').hidden && role === 'host') stage(1);
   button('create').disabled = !supported;
   show('notice', false);
 }
@@ -112,7 +142,7 @@ function makePeer(secret: string) {
     },
     onChannel: channel => {
       if (current !== generation) { channel.close(); return; }
-      panel('connected');
+      panel('connected'); stage(2);
       show('sender-controls', role === 'host');
       show('receiver-wait', role === 'guest');
       show('notice', false);
@@ -132,7 +162,7 @@ function makePeer(secret: string) {
           button('decline-file').focus();
         },
         progress: (bytes, total) => {
-          show('transfer-progress');
+          show('transfer-progress'); stage(3);
           const percent = total ? Math.floor(bytes / total * 100) : 100;
           $<HTMLProgressElement>('progress').value = percent;
           text('progress-percent', `${percent}%`);
@@ -142,7 +172,7 @@ function makePeer(secret: string) {
           status('Keep both tabs open until the file is saved.', 'Transferring');
         },
         complete: (offer, blob) => {
-          show('transfer-progress', false); show('incoming', false); show('result');
+          show('transfer-progress', false); show('incoming', false); show('result'); stage(4);
           busyControls(false);
           clearDownload();
           if (blob) {
@@ -160,7 +190,7 @@ function makePeer(secret: string) {
         },
         stopped: message => {
           incoming = undefined;
-          show('incoming', false); show('transfer-progress', false);
+          show('incoming', false); show('transfer-progress', false); stage(2);
           show('receiver-wait', role === 'guest'); busyControls(false);
           status(message, 'Connected');
         }
@@ -179,7 +209,7 @@ async function create() {
   const secret = newSecret();
   const created = makePeer(secret);
   (document.querySelector('.options') as HTMLDetailsElement).open = false;
-  panel('invited'); text('invite-title', 'Preparing your invitation…');
+  panel('invited'); stage(1); text('invite-title', 'Preparing your invitation…');
   button('copy-invite').disabled = true;
   show('answer-entry', false);
   status('Finding a direct route between your devices…', 'Preparing');
@@ -193,7 +223,7 @@ async function create() {
     if (current !== generation) return;
     link.hash = params.toString();
     input('invitation').value = link.href;
-    button('copy-invite').disabled = false;
+    button('copy-invite').disabled = false; startExpiry();
     text('invite-title', 'Invite your other device.');
     text('invite-help', manual ? 'Open this link in the other browser. Then paste its connection response below.' : 'Open this private link in the other browser. Keep this tab open.');
     show('answer-entry', manual);
@@ -210,7 +240,7 @@ async function readInvitation(value: string) {
   await credentials(secret);
   invitation = { secret, offer: params.get('offer') || undefined };
   role = 'guest';
-  panel('joining');
+  panel('joining'); stage(1);
   show('notice', false); show('manual-response', false); show('join-invitation');
   status('Only connect if you trust the person who shared this invitation.', 'Invitation ready');
   // Remove the secret from visible history once it has been read. Nothing is persisted.
@@ -269,6 +299,11 @@ window.addEventListener('drop', event => event.preventDefault());
 action('create', create);
 action('reset', reset);
 action('copy-invite', () => copy('invitation', 'copy-invite'));
+show('share-invite', typeof navigator.share === 'function');
+action('share-invite', async () => {
+  try { await navigator.share({ title: 'Drop invitation', url: input('invitation').value }); }
+  catch (value) { if (!(value instanceof DOMException && value.name === 'AbortError')) throw value; }
+});
 action('copy-response', () => copy('response', 'copy-response'));
 action('join-invitation', join);
 action('connect-answer', async () => {
@@ -321,10 +356,6 @@ window.addEventListener('hashchange', () => {
 });
 
 async function boot() {
-  // Shared options stay reachable for an invitation opened on a different network.
-  const options = document.querySelector('.options')!;
-  $('connection-status').before(options);
-  $('connection-status').before($('discovery-status'));
   if (!supported) {
     error('Drop needs HTTPS (or localhost) and a browser with WebRTC and Web Crypto. Try a current version of Chrome, Edge, Firefox, or Safari.');
     for (const id of ['create', 'join-invitation', 'receive-mode']) button(id).disabled = true;
@@ -342,4 +373,8 @@ async function boot() {
   status(backend ? 'Ready when you are. Files always travel directly.' : 'Static hosting detected. Manual pairing works here without a signaling server.');
   if (fragment) await readInvitation(new URL(fragment, base).href);
 }
+installPalette(new URL('../', location.href));
+stage(0);
+if (takeMode() === 'receive') mode('guest');
+receiveHandoff(payload => { if (payload.action === 'send' && !$('setup').hidden) { mode('host'); selectFile(payload.file); } });
 boot().catch(() => { error('This invitation is invalid. Ask for a new link.'); status('Ready for a new invitation.'); });

@@ -1,0 +1,49 @@
+@import '../theme.css';
+.home-main{display:flex;flex-direction:column;gap:24px}
+.home-intro h1{font-size:clamp(30px,4.2vw,40px);line-height:1.1;letter-spacing:-1.4px;font-weight:700;margin-bottom:8px}
+.home-intro p{color:var(--ink-faint);font-size:16px;max-width:560px}
+.drop-target{display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:20px 24px;border:1.5px dashed var(--rule-strong);border-radius:var(--radius-lg);background:var(--card);transition:border-color .12s,background .12s}
+.drop-target.dragging,body.dragging .drop-target{border-color:var(--brand);background:var(--brand-soft)}
+.drop-icon{width:48px;height:48px;border-radius:12px;background:var(--brand-soft);color:var(--brand);display:grid;place-items:center;flex-shrink:0}
+.drop-copy{flex:1 1 240px;display:flex;flex-direction:column}
+.drop-copy strong{font-size:16px;font-weight:600}
+.drop-copy span{color:var(--ink-faint);font-size:14px}
+.detected{overflow:hidden}
+.detected-head{display:flex;flex-wrap:wrap;align-items:center;gap:14px;padding:18px 20px;border-bottom:1px solid var(--rule);background:var(--well)}
+.file-badge{width:40px;height:48px;border-radius:6px;background:var(--ink);color:var(--paper);font-family:var(--mono);font-size:10px;font-weight:600;display:grid;place-items:end center;padding-bottom:6px;flex-shrink:0;text-transform:uppercase}
+.detected-text{flex:1 1 220px;min-width:0}
+.detected-text h2{font-family:var(--mono);font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.detected-text p{color:var(--ink-faint);font-size:13px}
+.actions{list-style:none;margin:0;padding:8px;display:flex;flex-direction:column;gap:2px}
+.action{width:100%;display:flex;align-items:center;gap:16px;padding:14px;border-radius:12px;border:1px solid transparent;background:transparent;color:var(--ink);text-align:left}
+.action:hover{border-color:var(--brand)}
+.action:disabled{opacity:.6;cursor:not-allowed}
+.action.primary{background:var(--brand-soft)}
+.action-icon{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;flex-shrink:0;background:var(--tint);color:var(--ink)}
+.action.primary .action-icon{background:var(--brand);color:var(--on-brand)}
+.action-text{flex:1;min-width:0;display:flex;flex-direction:column}
+.action-text strong{font-size:15px;font-weight:600}
+.action-text span{font-size:13px;color:var(--ink-faint)}
+.action-tool{font-size:12px;font-weight:600;color:var(--ink-soft);padding:3px 8px;border-radius:6px;background:var(--tint)}
+.action-chevron{color:var(--ink-faint)}
+.tool-tiles h2{font-size:14px;font-weight:600;color:var(--ink-soft);margin:8px 0 12px}
+.tile-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.tile{display:flex;flex-direction:column;gap:6px;padding:18px;border:1px solid var(--rule);border-radius:14px;background:var(--card);color:var(--ink)}
+.tile:hover{border-color:var(--brand);color:var(--ink)}
+.tile strong{font-size:17px}
+.tile span{color:var(--ink-faint);font-size:13px}
+.side-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:12px}
+.side-head h2{margin:0}
+.side-head a{font-size:13px;font-weight:600}
+.recents{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.recents a{display:flex;align-items:center;gap:12px;padding:10px;margin:0 -10px;border-radius:10px;color:var(--ink)}
+.recents a:hover{background:var(--tint);color:var(--ink)}
+.recents svg{color:var(--ink-soft);flex-shrink:0}
+.recents .recent-text{flex:1;min-width:0;display:flex;flex-direction:column}
+.recents strong{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.recents small{font-size:12px;color:var(--ink-faint)}
+.recents .recent-open{font-size:13px;font-weight:600;color:var(--brand)}
+.checks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px;font-size:14px}
+.checks li{display:flex;gap:10px}
+.checks li::before{content:'';width:6px;height:11px;margin:3px 7px 0 5px;flex-shrink:0;border:solid var(--brand);border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+@media(max-width:700px){.tile-grid{grid-template-columns:1fr}.page{padding:24px 16px 48px}.drop-target{padding:18px}.drop-target .btn{flex:1}}

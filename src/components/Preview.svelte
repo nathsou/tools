@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy,tick } from 'svelte';
+  import { onDestroy,onMount,tick } from 'svelte';
   import Icon from './Icon.svelte';
   import ImageViewer from './ImageViewer.svelte';
   import VideoTimeline from './VideoTimeline.svelte';
@@ -12,7 +12,11 @@
   import { imagePreview } from '../lib/images';
   import { decodeText } from '../lib/text';
   import { isAgeName } from '../lib/age';
-  let { entry, client, streaming, streamingPending, streamingError, onretryStreaming, onclose, onnext, onprevious, expanded, ontoggle,canWrite,ondownload,downloadDisabled,onsave,oneditstate,onage }: { entry:VaultEntry; client:VaultClient; streaming:boolean; streamingPending:boolean; streamingError:string; onretryStreaming:()=>void; onclose:()=>void; onnext:()=>void; onprevious:()=>void; expanded:boolean; ontoggle:()=>void;canWrite:boolean;ondownload:(entry:VaultEntry)=>Promise<void>;downloadDisabled:boolean;onsave:(entry:VaultEntry,file:File,expected:EditFingerprint,signal:AbortSignal)=>Promise<void>;oneditstate:(state:{dirty:boolean;saving:boolean;discard:()=>void}|undefined)=>void;onage?:(entry:VaultEntry)=>void } = $props();
+  let { entry, client, streaming, streamingPending, streamingError, onretryStreaming, onclose, onnext, onprevious, expanded, ontoggle,canWrite,ondownload,downloadDisabled,onsave,oneditstate,onage,position=0,count=1,inert=false }: { entry:VaultEntry; client:VaultClient; streaming:boolean; streamingPending:boolean; streamingError:string; onretryStreaming:()=>void; onclose:()=>void; onnext:()=>void; onprevious:()=>void; expanded:boolean; ontoggle:()=>void;canWrite:boolean;ondownload:(entry:VaultEntry)=>Promise<void>;downloadDisabled:boolean;onsave:(entry:VaultEntry,file:File,expected:EditFingerprint,signal:AbortSignal)=>Promise<void>;oneditstate:(state:{dirty:boolean;saving:boolean;discard:()=>void}|undefined)=>void;onage?:(entry:VaultEntry)=>void;position?:number;count?:number;inert?:boolean } = $props();
+  let root=$state<HTMLElement>();
+  const onStage=$derived(entry.kind==='image'||entry.kind==='video'||entry.kind==='audio');
+  const kindLabel=$derived(entry.kind==='symlink'?'Symbolic link':entry.kind==='text'?'Text':entry.kind==='image'?'Image':entry.kind==='video'?'Video':entry.kind==='audio'?'Audio':isAgeName(entry.name)?'age encrypted file':'File');
+  onMount(()=>{root?.focus({preventScroll:true});});
   let loading = $state(true), error = $state(''), url = $state(''), content = $state(''), exporting = $state(false), wrap = $state(true), fontSize = $state(14);
   let textSearch = $state('');
   let editing=$state(false),openingEditor=$state(false),saving=$state(false),draft=$state(''),original=$state('');
@@ -82,36 +86,45 @@
   }
 </script>
 <svelte:window onkeydown={event=>{if(editing&&(event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='s'){event.preventDefault();void save();}}}/>
-<section class="preview-pane" class:expanded aria-label="File preview">
-  <div class="preview-toolbar">
-    <span>{editing?'Text editor':'Preview'}</span><div>
-      <button class="icon-button" title="Previous file" onclick={onprevious}><Icon name="back" size={17}/></button>
-      <button class="icon-button" title="Next file" onclick={onnext}><Icon name="chevron" size={17}/></button>
-      <button class="icon-button" title={expanded ? 'Shrink preview' : 'Expand preview'} onclick={ontoggle}><Icon name="expand" size={17}/></button>
-      <button class="icon-button" title="Close preview" onclick={onclose}><Icon name="close" size={17}/></button>
+<section class="preview-pane" class:expanded class:on-stage={onStage} class:text-mode={entry.kind==='text'||entry.kind==='symlink'} aria-label="File preview" tabindex="-1" bind:this={root} {inert}>
+  <header class="preview-toolbar">
+    <button class="icon-button" title="Close preview" aria-label="Close preview" onclick={onclose}><Icon name="close" size={20}/></button>
+    <div class="preview-title"><div class="file-badge"><Icon name={entry.kind} size={18}/></div><div><h2>{entry.name}</h2><p>{formatSize(entry.size)} <span>·</span> {kindLabel}{#if count>1} <span>·</span> {position+1} of {count}{/if}</p></div></div>
+    <div class="preview-actions">
+      {#if entry.kind==='text'&&entry.mime!=='application/rtf'&&!editing}<button class="small-button" disabled={!editable||!canWrite||loading||openingEditor} onclick={edit}><Icon name="rename" size={15}/>{openingEditor?'Opening editor…':'Edit text'}</button>{/if}
+      <button class="small-button" aria-label={editing?'Download original':'Download file'} title={editing?'Download original':'Download a decrypted copy'} disabled={exporting||saving||downloadDisabled} onclick={download}><Icon name="download" size={15}/><span class="action-label">{exporting ? 'Downloading…' : 'Download'}</span></button>
+      <span class="toolbar-divider"></span>
+      <button class="icon-button" title="Previous file" aria-label="Previous file" disabled={count<2} onclick={onprevious}><Icon name="back" size={19}/></button>
+      <button class="icon-button" title="Next file" aria-label="Next file" disabled={count<2} onclick={onnext}><Icon name="chevron" size={19}/></button>
+      <button class="icon-button" title={expanded ? 'Hide details' : 'Show details'} aria-label={expanded ? 'Hide details' : 'Show details'} aria-pressed={expanded} onclick={ontoggle}><Icon name="info" size={19}/></button>
     </div>
-  </div>
-  <div class="preview-title"><div class="file-badge"><Icon name={entry.kind} size={22}/></div><div><h2>{entry.name}</h2><p>{formatSize(entry.size)} <span>·</span> {entry.kind === 'symlink' ? 'Symbolic link' : entry.kind}</p></div></div>
+  </header>
   {#if editing}<div class="editor-actions"><span role="status">{saving?'Saving encrypted file…':dirty?'Unsaved changes':'No changes'}</span><button class="small-button" onclick={cancelEdit}>{saving?'Cancel save':'Cancel edit'}</button><button class="small-button active" disabled={saving||!dirty} onclick={save}>Save changes</button></div>
-  {:else if entry.kind==='text'&&entry.mime!=='application/rtf'}<div class="editor-actions"><span>{!editable?'Editing requires the complete file within 2 MiB.':!canWrite?'Read-only vault':''}</span><button class="small-button" disabled={!editable||!canWrite||loading||openingEditor} onclick={edit}><Icon name="rename" size={14}/>{openingEditor?'Opening editor…':'Edit text'}</button></div>{/if}
+  {:else if entry.kind==='text'&&entry.mime!=='application/rtf'&&(!editable||!canWrite)}<p class="preview-note">{!editable?'Editing requires the complete file within 2 MiB.':'Read-only vault. Open it with folder access to edit.'}</p>{/if}
   {#if error}<p class="error-banner" role="alert">{error}</p>{/if}
-  {#if mediaEntry&&!streaming&&!streamingPending}<div class="preview-note"><p>{streamingError}</p><p>Large video and audio files can play without a full in-memory copy when local streaming is available.</p><button class="small-button" onclick={onretryStreaming}>Retry streaming</button></div>{/if}
-  <div class="preview-content" class:text-preview={entry.kind === 'text' || entry.kind === 'symlink'}>
-    {#if editing}<div class="highlight-editor" style:font-size={`${fontSize}px`}><pre aria-hidden="true" bind:this={highlightLayer} style:transform={`translate(${-editorLeft}px, ${-editorTop}px)`}><code>{@html highlighted}{'\n'}</code></pre><textarea class="text-editor" bind:this={editorArea} bind:value={draft} aria-label="Edit file contents" spellcheck="false" autocomplete="off" autocapitalize="off" disabled={saving} wrap="off" onscroll={event=>{editorTop=event.currentTarget.scrollTop;editorLeft=event.currentTarget.scrollLeft;}}></textarea></div><p class="preview-note">{syntaxLanguage(entry.name)&&draft.length<=256*1024?'Syntax highlighting enabled. ':''}Changes stay in memory until saved. Locking discards unsaved edits. ⌘/Ctrl S saves.</p>
-    {:else if loading}<div class="preview-empty"><div class="spinner"></div><p>{preparingStreaming ? 'Preparing local media streaming…' : 'Opening your file…'}</p></div>
-    {:else if entry.kind === 'text' || entry.kind === 'symlink'}
-      <div class="reader-controls"><label><Icon name="search" size={15}/><input aria-label="Find in file" placeholder="Find in file" bind:value={textSearch}/></label><button class="small-button" class:active={wrap} onclick={()=>wrap=!wrap}>Wrap</button><button class="small-button" aria-label="Smaller text" onclick={()=>fontSize=Math.max(11,fontSize-1)}>A−</button><button class="small-button" aria-label="Larger text" onclick={()=>fontSize=Math.min(24,fontSize+1)}>A+</button></div>
-      {#if entry.kind === 'symlink'}<p class="preview-note">Link target shown as text. Links are never followed.</p>{/if}
-      {#if entry.mime==='application/rtf'}<p class="preview-note">RTF text extracted. Formatting and embedded objects are omitted.</p>{/if}
-      <div class="reader" class:nowrap={!wrap} style:font-size={`${fontSize}px`}>
-        {#each lines as line,index}<div class="reader-line" class:match={textSearch && line.toLowerCase().includes(textSearch.toLowerCase())}><span class="line-number">{index+1}</span><span>{line || ' '}</span></div>{/each}
-      </div>
-      {#if entry.size > 2*1024*1024}<p class="preview-note">Showing the first 2 MB. Export to read the entire file.</p>{/if}
-    {:else if entry.kind === 'image' && url}<ImageViewer {url} name={entry.name} onerror={()=>{error='Image preview failed. The format may be unsupported or the file may be damaged. Export to open it in another app.';}}/>
-    {:else if entry.kind === 'video' && url}<div class="video-view"><video bind:this={media} src={url} controls playsinline preload="metadata" onerror={()=>error='Playback failed. The codec may be unsupported, the vault may be locked, or the file could not be authenticated.'}><track kind="captions"/></video></div><VideoTimeline {client} {entry} {media}/>
-    {:else if entry.kind === 'audio' && url}<div class="audio-view"><Icon name="audio" size={76}/><audio bind:this={media} src={url} controls preload="metadata" onerror={()=>error='Playback failed. Try exporting the file to a compatible player.'}></audio></div>
-    {:else if !error&&isAgeName(entry.name)&&onage}<div class="preview-empty"><Icon name="lock" size={52}/><h3>age encrypted file</h3><p>Decrypt it with its passphrase or secret key, then save the result in this folder or download it.</p><button class="small-button" disabled={downloadDisabled} onclick={()=>onage(entry)}><Icon name="unlock" size={15}/>Decrypt…</button></div>
-    {:else if !error}<div class="preview-empty"><Icon name="file" size={52}/><h3>No preview for this file type</h3><p>Export a decrypted copy to open it in another app.</p></div>{/if}
+  {#if mediaEntry&&!streaming&&!streamingPending}<div class="preview-note streaming-note"><p>{streamingError} Large video and audio files can play without a full in-memory copy when local streaming is available.</p><button class="small-button" onclick={onretryStreaming}>Retry streaming</button></div>{/if}
+  <div class="preview-body">
+    <div class="preview-content" class:text-preview={entry.kind === 'text' || entry.kind === 'symlink'}>
+      {#if editing}<div class="highlight-editor" style:font-size={`${fontSize}px`}><pre aria-hidden="true" bind:this={highlightLayer} style:transform={`translate(${-editorLeft}px, ${-editorTop}px)`}><code>{@html highlighted}{'\n'}</code></pre><textarea class="text-editor" bind:this={editorArea} bind:value={draft} aria-label="Edit file contents" spellcheck="false" autocomplete="off" autocapitalize="off" disabled={saving} wrap="off" onscroll={event=>{editorTop=event.currentTarget.scrollTop;editorLeft=event.currentTarget.scrollLeft;}}></textarea></div><p class="preview-note">{syntaxLanguage(entry.name)&&draft.length<=256*1024?'Syntax highlighting enabled. ':''}Changes stay in memory until saved. Locking discards unsaved edits. ⌘/Ctrl S saves.</p>
+      {:else if loading}<div class="preview-empty"><div class="spinner"></div><p>{preparingStreaming ? 'Preparing local media streaming…' : 'Opening your file…'}</p></div>
+      {:else if entry.kind === 'text' || entry.kind === 'symlink'}
+        <div class="reader-controls"><label><Icon name="search" size={15}/><input aria-label="Find in file" placeholder="Find in file" bind:value={textSearch}/></label><button class="small-button" class:active={wrap} aria-pressed={wrap} onclick={()=>wrap=!wrap}>Wrap</button><button class="small-button" aria-label="Smaller text" onclick={()=>fontSize=Math.max(11,fontSize-1)}>A−</button><button class="small-button" aria-label="Larger text" onclick={()=>fontSize=Math.min(24,fontSize+1)}>A+</button></div>
+        {#if entry.kind === 'symlink'}<p class="preview-note">Link target shown as text. Links are never followed.</p>{/if}
+        {#if entry.mime==='application/rtf'}<p class="preview-note">RTF text extracted. Formatting and embedded objects are omitted.</p>{/if}
+        <div class="reader" class:nowrap={!wrap} style:font-size={`${fontSize}px`}>
+          {#each lines as line,index}<div class="reader-line" class:match={textSearch && line.toLowerCase().includes(textSearch.toLowerCase())}><span class="line-number">{index+1}</span><span>{line || ' '}</span></div>{/each}
+        </div>
+        {#if entry.size > 2*1024*1024}<p class="preview-note">Showing the first 2 MB. Download the file to read all of it.</p>{/if}
+      {:else if entry.kind === 'image' && url}<ImageViewer {url} name={entry.name} onerror={()=>{error='Image preview failed. The format may be unsupported or the file may be damaged. Download it to open it in another app.';}}/>
+      {:else if entry.kind === 'video' && url}<div class="video-view"><video bind:this={media} src={url} controls playsinline preload="metadata" onerror={()=>error='Playback failed. The codec may be unsupported, the vault may be locked, or the file could not be authenticated.'}><track kind="captions"/></video></div><VideoTimeline {client} {entry} {media}/>
+      {:else if entry.kind === 'audio' && url}<div class="audio-view"><Icon name="audio" size={76}/><audio bind:this={media} src={url} controls preload="metadata" onerror={()=>error='Playback failed. Try downloading the file to a compatible player.'}></audio></div>
+      {:else if !error&&isAgeName(entry.name)&&onage}<div class="preview-empty"><Icon name="lock" size={52}/><h3>age encrypted file</h3><p>Decrypt it with its passphrase or secret key, then save the result in this folder or download it.</p><button class="small-button" disabled={downloadDisabled} onclick={()=>onage(entry)}><Icon name="unlock" size={15}/>Decrypt…</button></div>
+      {:else if !error}<div class="preview-empty"><Icon name="file" size={52}/><h3>No preview for this file type</h3><p>Download a decrypted copy to open it in another app.</p></div>{/if}
+    </div>
+    {#if expanded}<aside class="preview-details" aria-label="Details">
+      <h3>Details</h3>
+      <dl><dt>Name</dt><dd>{entry.name}</dd><dt>Size</dt><dd>{formatSize(entry.size)}</dd><dt>Type</dt><dd>{entry.mime||kindLabel}</dd>{#if entry.modified}<dt>Modified</dt><dd>{new Date(entry.modified).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})}</dd>{/if}</dl>
+      <p class="details-note"><Icon name="shield" size={15}/>Decrypted on your device for this preview. Nothing unencrypted is written unless you download it.</p>
+    </aside>{/if}
   </div>
-  <div class="preview-footer"><span><Icon name="shield" size={15}/> Decrypted on your device</span><button class="small-button" disabled={exporting||saving||downloadDisabled} onclick={download}><Icon name="download" size={15}/>{exporting ? 'Downloading…' : editing?'Download original':'Download file'}</button></div>
 </section>

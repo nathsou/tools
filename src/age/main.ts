@@ -1,5 +1,7 @@
 import {AGE_EXTENSION,decryptAge,decryptedName,encryptAge,encryptedSizeEstimate,generateIdentity,inspectAge,parseIdentities,parseRecipients,unlockAge,x25519Available,type AgeEncryptKeys,type AgeHeaderInfo,type AgeUnlocked} from '../lib/age';
 import {blobChunks,canStreamToDisk,chooseSaveTarget,MEMORY_LIMIT,saveChunks} from '../lib/save';
+import {receiveHandoff,takeMode} from '../lib/handoff';
+import {installPalette} from '../shell/palette';
 
 const $=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 const input=(id:string)=>$<HTMLInputElement>(id);
@@ -9,9 +11,9 @@ const show=(id:string,visible=true)=>{$(id).hidden=!visible;};
 const text=(id:string,value:string)=>{$(id).textContent=value;};
 type Mode='encrypt'|'decrypt'|'keys';
 const secure=isSecureContext&&Boolean(globalThis.crypto?.subtle);
-const titles:Record<Mode,string>={encrypt:'Encrypt a file.',decrypt:'Decrypt a file.',keys:'Make a key pair.'};
+const titles:Record<Mode,string>={encrypt:'Encrypt one file with a passphrase or public keys.',decrypt:'Decrypt an .age file made here or with the age tools.',keys:'Make a key pair so people can encrypt files to you.'};
 let mode:Mode='encrypt',encryptFile:File|undefined,decryptFile:File|undefined,header:AgeHeaderInfo|undefined,unlocked:AgeUnlocked|undefined;
-let controller:AbortController|undefined,generated:{identity:string;recipient:string}|undefined,inspection=0,keysSupported=true;
+let controller:AbortController|undefined,generated:{identity:string;recipient:string}|undefined,inspection=0,keysSupported=true,generatedPassphrase='';
 
 function formatSize(size:number):string {
   if(size<1024)return `${size} B`;
@@ -29,11 +31,11 @@ function setMode(next:Mode){
   if(controller)return;
   mode=next;clearMessages();
   for(const name of ['encrypt','decrypt','keys'] as const){button(`mode-${name}`).setAttribute('aria-pressed',String(name===next));show(`${name}-panel`,name===next);}
-  text('card-title',titles[next]);
+  text('card-title',titles[next]);show('encrypt-summary',next==='encrypt');
 }
 function setBusy(busy:boolean){
   busy||=!secure;
-  for(const id of ['mode-encrypt','mode-decrypt','mode-keys','encrypt-zone','decrypt-zone','unlock','save-decrypted','generate','load-identity'])button(id).disabled=busy;
+  for(const id of ['mode-encrypt','mode-decrypt','mode-keys','encrypt-zone','decrypt-zone','unlock','save-decrypted','generate','load-identity','generate-passphrase'])button(id).disabled=busy;
   for(const element of document.querySelectorAll<HTMLInputElement|HTMLTextAreaElement>('#encrypt-panel input,#encrypt-panel textarea,#decrypt-panel input,#decrypt-panel textarea'))element.disabled=busy;
   if(!keysSupported){button('generate').disabled=true;const radio=document.querySelector<HTMLInputElement>('input[name=method][value=recipients]');if(radio)radio.disabled=true;}
   if(busy)button('encrypt').disabled=true;else updateEncrypt();
@@ -58,15 +60,44 @@ async function* counted(source:AsyncIterable<Uint8Array<ArrayBuffer>>,total:numb
 }
 
 /* ---------- Encrypt ---------- */
+const recipientCount=()=>area('recipients').value.split('\n').map(line=>line.trim()).filter(line=>line&&!line.startsWith('#')).length;
+function strength(value:string):[number,string]{
+  if(value&&value===generatedPassphrase)return [4,'Strong · generated, 120 bits'];
+  const pool=(/[a-z]/.test(value)?26:0)+(/[A-Z]/.test(value)?26:0)+(/[0-9]/.test(value)?10:0)+(/[^a-zA-Z0-9]/.test(value)?33:0);
+  const bits=value.length*Math.log2(Math.max(pool,1));
+  return bits<45?[1,'Weak · make it longer']:bits<65?[2,'Fair · longer is better']:bits<90?[3,'Good']:[4,'Strong'];
+}
 function updateEncrypt(){
-  const passphrase=method()==='passphrase';
+  const passphrase=method()==='passphrase',first=input('encrypt-passphrase').value,second=input('encrypt-confirm').value,count=recipientCount();
   show('passphrase-fields',passphrase);show('recipient-fields',!passphrase);
-  button('encrypt').disabled=Boolean(controller)||!encryptFile||(passphrase?!input('encrypt-passphrase').value||!input('encrypt-confirm').value:!area('recipients').value.trim());
+  const ready=passphrase?Boolean(first&&second):count>0;
+  button('encrypt').disabled=Boolean(controller)||!encryptFile||!ready;
+  const meter=$('strength'),[level,label]=strength(first);
+  meter.hidden=!first;meter.dataset.level=String(level);text('strength-label',label);
+  show('match',Boolean(second));text('match',first===second?'Matches':'Doesn’t match yet');$('match').classList.toggle('bad',first!==second);
+  const armor=input('armor').checked,steps=document.querySelectorAll('#encrypt-panel .step');
+  const done=Boolean(encryptFile)&&ready&&(!passphrase||first===second);
+  steps[0].classList.toggle('done',Boolean(encryptFile));steps[0].classList.toggle('current',!encryptFile);
+  steps[1].classList.toggle('done',done);steps[1].classList.toggle('current',Boolean(encryptFile)&&!done);
+  text('output-name',encryptFile?`${encryptFile.name}${AGE_EXTENSION}`:`file${AGE_EXTENSION}`);
+  text('summary-title',!encryptFile?'Choose a file to encrypt':!ready?(passphrase?'Add a passphrase':'Add public keys'):'Ready to encrypt');
+  text('summary-file',encryptFile?.name??'—');
+  text('summary-method',passphrase?'Passphrase':count===1?'1 public key':`${count} public keys`);
+  text('summary-output',`.age · ${armor?'armored text':'binary'}`);
+  text('summary-size',encryptFile?`≈ ${formatSize(encryptedSizeEstimate(encryptFile.size,passphrase?1:Math.max(count,1),armor))}`:'—');
+}
+function generatePassphrase(){
+  if(controller)return;
+  const alphabet='abcdefghijkmnpqrstuvwxyz23456789',bytes=crypto.getRandomValues(new Uint8Array(24));
+  generatedPassphrase=Array.from({length:6},(_,group)=>Array.from(bytes.subarray(group*4,group*4+4),byte=>alphabet[byte&31]).join('')).join('-');
+  input('encrypt-passphrase').value=input('encrypt-confirm').value=generatedPassphrase;
+  input('show-passphrase').checked=true;for(const id of ['encrypt-passphrase','encrypt-confirm'])input(id).type='text';
+  clearMessages();updateEncrypt();input('encrypt-passphrase').select();
 }
 function chooseEncrypt(file:File|undefined){
   if(!file||controller)return;
   encryptFile=file;clearMessages();
-  text('encrypt-name',file.name);text('encrypt-detail',`${formatSize(file.size)} · saves as ${file.name}${AGE_EXTENSION}`);
+  text('encrypt-name',file.name);text('encrypt-detail',`${formatSize(file.size)} · saves as ${file.name}${AGE_EXTENSION} · click to change`);$('encrypt-zone').classList.add('chosen');
   updateEncrypt();
 }
 async function encrypt(event:SubmitEvent){
@@ -90,7 +121,7 @@ async function encrypt(event:SubmitEvent){
     progress('passphrase' in keys?'Deriving key':'Encrypting',0);
     const source=counted(blobChunks(file,signal),file.size,fraction=>progress('Encrypting',fraction,`${formatSize(Math.round(fraction*file.size))} of ${formatSize(file.size)}`));
     await saveChunks(target,name,'application/octet-stream',encryptAge(source,keys,{armor,signal,onKeyProgress:fraction=>progress('Deriving key',fraction,'Stretching the passphrase with scrypt.')}),signal);
-    input('encrypt-passphrase').value=input('encrypt-confirm').value='';updateEncrypt();
+    input('encrypt-passphrase').value=input('encrypt-confirm').value='';generatedPassphrase='';updateEncrypt();
     result('Encrypted.',`${name} is ready. ${'passphrase' in keys?'Share the passphrase separately from the file.':`It can be opened by ${keys.recipients.length===1?'the holder of that key':`any of the ${keys.recipients.length} keys`}.`}`);
   });
 }
@@ -100,7 +131,7 @@ function resetUnlock(){unlocked?.dispose();unlocked=undefined;show('unlocked',fa
 async function chooseDecrypt(file:File|undefined){
   if(!file||controller)return;
   const ticket=++inspection;decryptFile=file;header=undefined;clearMessages();resetUnlock();
-  text('decrypt-name',file.name);text('decrypt-detail',`${formatSize(file.size)} · reading header…`);
+  text('decrypt-name',file.name);text('decrypt-detail',`${formatSize(file.size)} · reading header…`);$('decrypt-zone').classList.add('chosen');
   try{
     const info=await inspectAge(blobChunks(file,undefined,64*1024));
     if(ticket!==inspection)return;
@@ -178,6 +209,8 @@ dropTarget('decrypt-zone','decrypt-input',file=>void chooseDecrypt(file));
 $<HTMLFormElement>('encrypt-panel').addEventListener('submit',event=>void encrypt(event));
 $<HTMLFormElement>('decrypt-panel').addEventListener('submit',event=>void unlock(event));
 for(const id of ['encrypt-passphrase','encrypt-confirm'])input(id).addEventListener('input',updateEncrypt);
+input('armor').addEventListener('change',updateEncrypt);
+button('generate-passphrase').addEventListener('click',generatePassphrase);
 area('recipients').addEventListener('input',updateEncrypt);
 for(const radio of document.querySelectorAll<HTMLInputElement>('input[name=method]'))radio.addEventListener('change',()=>{clearMessages();updateEncrypt();});
 input('show-passphrase').addEventListener('change',()=>{for(const id of ['encrypt-passphrase','encrypt-confirm'])input(id).type=input('show-passphrase').checked?'text':'password';});
@@ -202,3 +235,10 @@ void x25519Available().then(available=>{
 });
 if(!secure){error('Age needs a secure (HTTPS) connection to use your browser’s cryptography.');setBusy(true);}
 updateEncrypt();
+installPalette(new URL('../',location.href));
+const intent=takeMode();
+if(intent==='decrypt'||intent==='keys')setMode(intent);
+receiveHandoff(payload=>{
+  if(payload.action==='encrypt'){setMode('encrypt');chooseEncrypt(payload.file);}
+  else if(payload.action==='decrypt'){setMode('decrypt');void chooseDecrypt(payload.file);}
+});

@@ -19,7 +19,7 @@ test.beforeAll(async()=>{
 test.afterAll(async()=>{await new Promise<void>((done,reject)=>server.close(error=>error?reject(error):done()));});
 
 test('tools index opens Crypte and stays responsive in light and dark modes',async({page})=>{
-  await page.goto('/');await expect(page.getByRole('heading',{name:'Tools for your browser.'})).toBeVisible();const link=page.getByRole('link',{name:'Open Crypte',exact:true});await expect(link).toHaveAttribute('href','./crypte/');
+  await page.goto('/');await expect(page.getByRole('heading',{name:'Drop a file. Pick what happens next.'})).toBeVisible();const link=page.getByRole('link',{name:'Open Crypte',exact:true});await expect(link).toHaveAttribute('href','./crypte/');
   for(const scheme of ['light','dark'] as const){await page.emulateMedia({colorScheme:scheme});await page.setViewportSize({width:390,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);await expect(link).toBeVisible();}
   await link.click();await expect(page).toHaveURL(/\/crypte\/$/);await expect(page.getByRole('heading',{name:'Open a vault',exact:true})).toBeVisible();await expect.poll(()=>page.evaluate(()=>navigator.serviceWorker.controller?.scriptURL)).toContain('/crypte/service-worker.js');
   await page.goto('/');expect(await page.evaluate(()=>navigator.serviceWorker.controller)).toBeNull();
