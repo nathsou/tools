@@ -620,7 +620,7 @@
     </main>
   </div>
 {:else if client && info}
-  <div class="app-shell" inert={settings||Boolean(manager)||Boolean(conversionEntry)||migrationOpen||Boolean(ageJob)||previewOpen}>
+  <div class="app-shell" class:behind-viewer={previewOpen} inert={settings||Boolean(manager)||Boolean(conversionEntry)||migrationOpen||Boolean(ageJob)||previewOpen}>
     {@render topBar()}
     <div class="app-body">
       <aside class="sidebar">

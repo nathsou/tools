@@ -74,6 +74,7 @@ select{height:40px;border:1px solid var(--rule-strong);background:var(--card);bo
 
 /* App shell */
 .app-shell{height:100svh;display:flex;flex-direction:column;overflow:hidden}
+.app-shell.behind-viewer{visibility:hidden}
 .app-body{display:flex;min-height:0;flex:1}
 .sidebar{width:248px;flex-shrink:0;padding:20px 14px;display:flex;flex-direction:column;gap:16px;overflow-y:auto;border-right:1px solid var(--rule);background:var(--paper)}
 .vault-card{padding:14px;border:1px solid var(--rule);border-radius:14px;background:var(--card)}

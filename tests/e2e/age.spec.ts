@@ -152,7 +152,7 @@ test('Crypte exports vault files as age files and decrypts age files into the va
   await page.keyboard.press('Escape');await page.getByRole('button',{name:'Open plan.txt',exact:true}).click();
   await expect(page.locator('.reader')).toContainText('Secret plan, decrypted inside the vault.');
 
-  await entryAction(page,'note.age','Decrypt age file…');
+  await page.keyboard.press('Escape');await entryAction(page,'note.age','Decrypt age file…');
   const note=page.getByRole('dialog',{name:'Decrypt age file'});
   await note.getByLabel('Passphrase').fill('wrong');await note.getByRole('button',{name:'Unlock'}).click();
   await expect(note.getByRole('alert')).toContainText('Incorrect passphrase');
