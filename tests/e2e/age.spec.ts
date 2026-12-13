@@ -15,7 +15,7 @@ const memoryDownloads=(page:Page)=>page.addInitScript(()=>{Object.defineProperty
 test('Age encrypts and decrypts with a passphrase, compatible with the shared implementation',async({page})=>{
   const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
   await memoryDownloads(page);await page.goto('/age/');
-  await expect(page.getByRole('heading',{name:'Encrypt a file.',level:2})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Age',level:1})).toBeVisible();
   const plain=Buffer.from('Quarterly report\n'.repeat(5000));
   await page.getByLabel('File to encrypt').setInputFiles({name:'report.txt',mimeType:'text/plain',buffer:plain});
   await expect(page.getByText('saves as report.txt.age')).toBeVisible();
@@ -53,7 +53,7 @@ test('Age generates keys, encrypts to them, and opens files from the age CLI',as
   await expect(page.locator('#recipients')).toHaveValue(recipient);
   const plain=Buffer.alloc(200_000,7);
   await page.getByLabel('File to encrypt').setInputFiles({name:'data.bin',mimeType:'application/octet-stream',buffer:plain});
-  await page.getByText('Output options').click();await page.getByLabel('ASCII armor').check();
+  await page.getByLabel('ASCII armor').check();
   const encrypted=await downloaded(page,()=>page.getByRole('button',{name:/Encrypt and save/}).click());
   expect(encrypted.bytes.toString().startsWith('-----BEGIN AGE ENCRYPTED FILE-----\n')).toBe(true);
   expect(await collect(decryptAge(once(encrypted.bytes),{identities:await parseIdentities(identity)}))).toEqual(plain);
@@ -90,7 +90,7 @@ test('Age streams to a chosen file and stays usable on small screens in both the
 
 test('the tools index links to Age without a service worker',async({page})=>{
   await page.goto('/');await page.getByRole('link',{name:'Open Age',exact:true}).click();
-  await expect(page).toHaveURL(/\/age\/$/);await expect(page.getByRole('heading',{name:'Encrypt a file.',level:1})).toBeVisible();
+  await expect(page).toHaveURL(/\/age\/$/);await expect(page.getByRole('heading',{name:'Age',level:1})).toBeVisible();
   expect(await page.evaluate(()=>navigator.serviceWorker.controller)).toBeNull();
 });
 
@@ -149,10 +149,10 @@ test('Crypte exports vault files as age files and decrypts age files into the va
   await decrypt.getByRole('button',{name:'Save to this folder'}).click();
   await expect(decrypt.getByText('Saved “plan.txt” to this folder, encrypted by the vault.')).toBeVisible();
   await decrypt.getByRole('button',{name:'Close',exact:true}).click();
-  await page.getByRole('button',{name:'Open plan.txt',exact:true}).click();
+  await page.keyboard.press('Escape');await page.getByRole('button',{name:'Open plan.txt',exact:true}).click();
   await expect(page.locator('.reader')).toContainText('Secret plan, decrypted inside the vault.');
 
-  await entryAction(page,'note.age','Decrypt age file…');
+  await page.keyboard.press('Escape');await entryAction(page,'note.age','Decrypt age file…');
   const note=page.getByRole('dialog',{name:'Decrypt age file'});
   await note.getByLabel('Passphrase').fill('wrong');await note.getByRole('button',{name:'Unlock'}).click();
   await expect(note.getByRole('alert')).toContainText('Incorrect passphrase');

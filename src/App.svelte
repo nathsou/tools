@@ -25,6 +25,8 @@
   import { ViewHistory } from './lib/history';
   import { executeWrite } from './lib/writes';
   import { addFolder,readFolder,type FolderItem } from './lib/folder-import';
+  import { openPalette } from './shell/palette';
+  import { handoffPending,receiveHandoff,takeMode } from './lib/handoff';
   import { startThumbnailSession,clearThumbnailCache,invalidateThumbnails } from './lib/previews';
 
   type Crumb={name:string;id:string};
@@ -83,6 +85,26 @@
   const folderCount = $derived(browsable.length-fileCount);
   const writeDisabled=$derived(source?.type!=='handle'||busy||loading||importing||scanningImport||mutating||migrationBusy);
   const markedEntries=$derived(browsable.filter(entry=>marked.includes(entry.id)));
+  const fileList=$derived(visible.filter(entry=>entry.kind!=='folder'));
+  const selectedPosition=$derived(Math.max(0,fileList.findIndex(entry=>entry.id===selected?.id)));
+  const previewOpen=$derived(Boolean(unlocked&&selected&&tab==='files'));
+  const siteRoot=new URL('../',baseURL);
+  const shortcutLabel=/Mac|iPhone|iPad/.test(navigator.platform)?'⌘K':'Ctrl K';
+  let pendingHandle=$state<FileSystemDirectoryHandle>();
+  /** Opens a vault folder handed over by the tools home page. A dropped folder may still need a click to grant access. */
+  async function openHandedOff(next:Source){
+    pendingHandle=undefined;
+    if(next.type==='handle'){
+      try{if(await next.handle.queryPermission({mode:'read'})!=='granted'){pendingHandle=next.handle;notice=`Allow access to “${next.handle.name}” to open it.`;return;}}
+      catch{pendingHandle=next.handle;return;}
+    }
+    await loadSource(next);
+  }
+  async function grantPending(){
+    const handle=pendingHandle;if(!handle)return;
+    try{if(await handle.requestPermission({mode:'read'})!=='granted')throw new Error('Read access was not granted. Choose the vault folder instead.');pendingHandle=undefined;await loadSource({type:'handle',handle});}
+    catch(e){error=message(e);}
+  }
 
   function message(e:unknown):string { return e instanceof Error ? e.message : 'Something went wrong. Please try again.'; }
   function currentView():AppView {
@@ -480,14 +502,18 @@
     if(ageJob){if(event.key==='Escape')closeAge();return;}
     if(event.key==='Escape'&&menu){menu='';return;}
     if (event.key === 'Escape') { if (settings) dismissSettings(); else if(selecting){marked=[];selecting=false;selectionAnchor=undefined;}else if (selected) dismissPreview(); }
+    if (!unlocked && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); openPalette(siteRoot); return; }
     if (!unlocked || (event.target instanceof HTMLElement && ['INPUT','TEXTAREA','SELECT'].includes(event.target.tagName))) return;
     if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='a'&&!selected&&!settings&&!writeDisabled){event.preventDefault();selecting=true;marked=visible.map(entry=>entry.id);}
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); searchInput?.focus(); }
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); if(selected||tab!=='files')openPalette(siteRoot);else searchInput?.focus(); }
     if (event.key === 'ArrowRight' && selected) adjacent(1);
     if (event.key === 'ArrowLeft' && selected) adjacent(-1);
-    if (event.key === ' ' && selected) { event.preventDefault(); toggleExpanded(); }
+    if (event.key === ' ' && selected && !(event.target instanceof HTMLButtonElement || event.target instanceof HTMLMediaElement || event.target instanceof HTMLAnchorElement)) { event.preventDefault(); toggleExpanded(); }
   }
   onMount(()=>{
+    const intent=takeMode(),expectingHandoff=handoffPending();
+    receiveHandoff(payload=>{if(payload.action==='open-vault'&&!unlocked){creating=false;void openHandedOff(payload.source);}});
+    if(intent==='create'&&window.showDirectoryPicker)startCreation();
     appHistory=new ViewHistory<AppView>({kind:'locked'},target=>{void restoreView(target);},canRestoreView);
     const appearance=window.matchMedia('(prefers-color-scheme: dark)');
     const updateAppearance=()=>systemDark=appearance.matches;
@@ -503,7 +529,7 @@
     const startup=navigation;
     void refreshRecents().then(async()=>{
       const recent=recents[0];
-      if (startup !== navigation || creating || source || !recent?.handle) return;
+      if (startup !== navigation || creating || source || expectingHandoff || !recent?.handle) return;
       try {
         const permission=await recent.handle.queryPermission({ mode:'read' });
         if (permission === 'granted' && startup === navigation && !creating && !source) await loadSource({ type:'handle',handle:recent.handle });
@@ -535,20 +561,27 @@
 <input hidden tabindex="-1" bind:this={importPicker} type="file" multiple onchange={importSelected} aria-label="Files to add"/>
 <input hidden tabindex="-1" bind:this={folderImportPicker} type="file" webkitdirectory multiple onchange={folderImportSelected} aria-label="Folder to add"/>
 
+{#snippet topBar()}
+  <header class="tools-bar">
+    <a class="tools-brand" href={siteRoot.href} aria-label="Tools home"><svg class="tools-mark" viewBox="0 0 26 26" aria-hidden="true"><rect x="1" y="1" width="24" height="24" rx="7"/><path d="M8 13h10M13 8v10" stroke-width="2.2" stroke-linecap="round"/></svg>tools</a>
+    <nav class="tools-nav" aria-label="Tools"><a href={siteRoot.href}>Home</a><a href={baseURL.href} aria-current="page" onclick={(event)=>{event.preventDefault();if(!unlocked)closeVault();}}>Crypte</a><a href={new URL('drop/',siteRoot).href}>Drop</a><a href={new URL('age/',siteRoot).href}>Age</a></nav>
+    <button class="tools-search" type="button" onclick={()=>openPalette(siteRoot)}><Icon name="search" size={16}/><span>Search actions</span><kbd>{shortcutLabel}</kbd></button>
+    <div class="tools-bar-end"><span class="tools-local"><Icon name="shield" size={14}/><span class="label-long">Everything stays on this device</span></span><button class="icon-button" aria-label="Toggle theme" title={`Appearance: ${theme}`} onclick={()=>theme=theme === 'system' ? 'dark' : theme === 'dark' ? 'light' : 'system'}><Icon name={theme === 'system' ? 'system' : resolvedTheme === 'light' ? 'moon' : 'sun'}/></button></div>
+  </header>
+{/snippet}
+
 {#if !unlocked}
   <div class="welcome-shell">
-    <header class="welcome-header"><a class="brand" href={baseURL.href} onclick={(event)=>{ event.preventDefault(); closeVault(); }}><span class="brand-icon"><Icon name="lock" size={19}/></span>Crypte<span class="brand-dot">.</span></a><div class="header-right"><span class="local-label"><span></span>Local files</span><button class="icon-button" aria-label="Toggle theme" title={`Appearance: ${theme}`} onclick={()=>theme=theme === 'system' ? 'dark' : theme === 'dark' ? 'light' : 'system'}><Icon name={theme === 'system' ? 'system' : resolvedTheme === 'light' ? 'moon' : 'sun'}/></button></div></header>
+    {@render topBar()}
     <main class="welcome-main">
       <section class="welcome-story">
-        <div class="eyebrow"><span class="tiny-line"></span>LOCAL VAULT MANAGER</div>
-        <h1>Your files.<br/><em>Your vault.</em></h1>
-        <p class="welcome-description">A private home for your files. Open, create, and move between Cryptomator and UVF vaults — right on your device.</p>
-        <div class="vault-illustration" aria-hidden="true"><div class="illustration-orbit orbit-one"></div><div class="illustration-orbit orbit-two"></div><div class="floating-card floating-photo"><svg viewBox="0 0 140 110"><rect width="140" height="110" rx="8" fill="#e3e6d7"/><circle cx="104" cy="29" r="13" fill="#c8d3ae"/><path d="M0 105l44-68 40 56 25-33 31 45" fill="#5c7566"/><path d="M44 37l-11 17 22-1" fill="#f9faf5"/></svg></div><div class="illustrated-vault"><div class="vault-handle"><Icon name="lock" size={50}/></div><span>ENCRYPTED VAULT</span></div><div class="floating-card floating-text"><div></div><div></div><div></div><div></div></div><span class="illustration-spark spark-one">✳</span><span class="illustration-spark spark-two">+</span></div>
-        <div class="privacy-points"><span><Icon name="shield" size={18}/>Never uploaded</span><span><Icon name="folder" size={18}/>Local folder access</span><span><Icon name="cloud" size={18}/>No account needed</span></div>
+        <h1>Crypte</h1>
+        <p class="welcome-description">Open, create and browse Cryptomator and UVF vaults on this device. Files are decrypted only in this tab, and only while the vault is unlocked.</p>
+        <ul class="privacy-points"><li><Icon name="shield" size={18}/>Never uploaded</li><li><Icon name="folder" size={18}/>Works on your local folders</li><li><Icon name="cloud" size={18}/>No account needed</li></ul>
+        <p class="welcome-formats">Cryptomator 7 &amp; 8 · UVF 1 · Works offline after installation</p>
       </section>
       <section class="unlock-card">
-        <div class="card-eyebrow">{creating ? 'NEW VAULT' : info ? 'LOCKED VAULT' : 'OPEN VAULT'}</div>
-        <div class="unlock-emblem"><Icon name={info ? 'lock' : 'folder'} size={28}/></div>
+        <div class="unlock-emblem"><Icon name={info ? 'lock' : 'folder'} size={26}/></div>
         <h2>{creating?'Create a vault':info ? info.name : 'Open a vault'}</h2>
         <p>{creating?'Choose a name, location and password for your new vault.':info ? 'Enter your password to browse the vault.' : 'Choose your Cryptomator or UVF vault folder. Crypte detects its format automatically.'}</p>
         {#if error}<div class="error-banner" role="alert">{error}</div>{/if}
@@ -576,42 +609,52 @@
           <button class="text-button choose-another" onclick={chooseVault} disabled={busy}>Choose a different vault</button>
           <div class="vault-format"><strong>{info.family==='uvf'?'UVF':'Cryptomator'}</strong> <span>·</span> Format {info.format}<span>·</span>{source?.type==='handle'?'Read & write':'Read only'}</div>
         {:else}
-          <button class="primary-button" onclick={chooseVault} disabled={busy}><Icon name="folder" size={19}/>{busy ? 'Opening…' : 'Choose vault folder'}<Icon name="arrow" size={18}/></button>
+          {#if pendingHandle}<button class="primary-button" onclick={grantPending} disabled={busy}><Icon name="unlock" size={19}/>Open “{pendingHandle.name}”<Icon name="arrow" size={18}/></button>{/if}
+          <button class={pendingHandle?'secondary-button':'primary-button'} onclick={chooseVault} disabled={busy}><Icon name="folder" size={19}/>{busy ? 'Opening…' : 'Choose vault folder'}<Icon name="arrow" size={18}/></button>
           <button class="secondary-button create-vault-button" onclick={startCreation} disabled={busy||!window.showDirectoryPicker}>Create new vault<Icon name="plus" size={18}/></button>
           {#if !window.showDirectoryPicker}<p class="setting-note">Vault creation requires a browser with native folder access, such as Chrome or Edge.</p>{/if}
-          {#if recents.length}<div class="recent-vaults"><div class="input-label">RECENT VAULTS</div>{#each recents as recent}<div class="recent-row"><button onclick={()=>reopen(recent)} disabled={busy}><Icon name="clock" size={17}/><span>{recent.name}</span><Icon name="chevron" size={15}/></button><button class="icon-button" title={`Forget ${recent.name}`} onclick={async()=>{ await forgetVault(recent.id); await refreshRecents(); }}><Icon name="close" size={14}/></button></div>{/each}</div>{/if}
+          {#if recents.length}<div class="recent-vaults"><div class="input-label">Recent vaults</div>{#each recents as recent}<div class="recent-row"><button onclick={()=>reopen(recent)} disabled={busy}><Icon name="clock" size={17}/><span>{recent.name}</span><Icon name="chevron" size={15}/></button><button class="icon-button" title={`Forget ${recent.name}`} onclick={async()=>{ await forgetVault(recent.id); await refreshRecents(); }}><Icon name="close" size={14}/></button></div>{/each}</div>{/if}
         {/if}
         <div class="unlock-footnote"><Icon name="shield" size={15}/><span>Your password and files stay on this device.</span></div>
       </section>
     </main>
-    <footer class="welcome-footer"><span>Private by design</span><span>Cryptomator 7 & 8 · UVF 1 <span class="footer-separator">/</span> Works offline after installation</span></footer>
   </div>
 {:else if client && info}
-  <div class="app-shell" inert={settings||Boolean(manager)||Boolean(conversionEntry)||migrationOpen||Boolean(ageJob)}>
-    <header class="app-header"><button class="brand" onclick={closeVault}><span class="brand-icon"><Icon name="lock" size={19}/></span>Crypte<span class="brand-dot">.</span></button><span class="header-divider"></span><div class="header-vault"><Icon name="folder" size={17}/><span>{info.name}</span><span class="vault-status">{info.family==='uvf'?'UVF':'Cryptomator'}</span></div><div class="app-header-actions"><span class="local-label"><span></span>Local files</span><button class="small-button migrate-button" aria-label="Migrate vault" onclick={openMigration} disabled={writeDisabled||converting} title={source?.type==='handle'?'Create a verified copy in another vault format':'Migration requires native folder access in a compatible browser'}><Icon name="move" size={16}/><span>Migrate vault</span></button><button class="icon-button" title="Preferences" onclick={openSettings}><Icon name="settings" size={19}/></button><button class="lock-button" onclick={lock}><Icon name="lock" size={15}/>Lock vault</button></div></header>
+  <div class="app-shell" class:behind-viewer={previewOpen} inert={settings||Boolean(manager)||Boolean(conversionEntry)||migrationOpen||Boolean(ageJob)||previewOpen}>
+    {@render topBar()}
     <div class="app-body">
       <aside class="sidebar">
-        <div class="sidebar-section-label">YOUR VAULT</div>
-        <button class="sidebar-link" class:active={tab==='files'&&currentDirectory === ''} onclick={()=>navigate([{ name:'All files',id:'' }])}><Icon name="folder" size={18}/>All files<span>{browsable.length}</span></button>
-        <button class="sidebar-link" class:active={filter === 'image'} onclick={()=>chooseFilter(filter === 'image' ? 'all' : 'image')}><Icon name="image" size={18}/>Pictures</button>
-        <button class="sidebar-link" class:active={filter === 'video'} onclick={()=>chooseFilter(filter === 'video' ? 'all' : 'video')}><Icon name="video" size={18}/>Videos</button>
-        <button class="sidebar-link" class:active={filter === 'text'} onclick={()=>chooseFilter(filter === 'text' ? 'all' : 'text')}><Icon name="text" size={18}/>Documents</button>
-        <button class="sidebar-link" class:active={tab==='conversions'} aria-label="Conversions" onclick={()=>chooseTab('conversions')}><Icon name="refresh" size={18}/>Conversions<span>{conversions.length}</span></button>
-        <div class="sidebar-bottom"><div class="privacy-card"><Icon name="shield" size={23}/><h3>Local encryption</h3><p>Files are decrypted for previews and encrypted before being added to the vault.</p></div><button class="sidebar-link open-another" onclick={chooseVault} disabled={importing||scanningImport||mutating}><Icon name="plus" size={17}/>Open another vault</button></div>
+        <div class="vault-card">
+          <div class="vault-card-head"><span class="vault-icon"><Icon name="unlock" size={18}/></span><div><strong title={info.name}>{info.name}</strong><span>{info.family==='uvf'?'UVF':'Cryptomator'} · {source?.type==='handle'?'Read & write':'Read only'}</span></div></div>
+          <button class="lock-button" onclick={lock}><Icon name="lock" size={15}/>Lock vault</button>
+          <p class="vault-card-note">{idleMinutes>0?`Locks after ${idleMinutes} min without activity`:'Locks when you close this tab'}</p>
+        </div>
+        <nav class="sidebar-nav" aria-label="Vault">
+          <button class="sidebar-link" class:active={tab==='files'&&currentDirectory === ''&&filter==='all'} onclick={()=>{if(filter!=='all')chooseFilter('all');void navigate([{ name:'All files',id:'' }]);}}><Icon name="folder" size={18}/>All files<span>{currentDirectory===''?browsable.length:''}</span></button>
+          <button class="sidebar-link" class:active={tab==='files'&&filter === 'image'} onclick={()=>chooseFilter(filter === 'image' ? 'all' : 'image')}><Icon name="image" size={18}/>Pictures</button>
+          <button class="sidebar-link" class:active={tab==='files'&&filter === 'video'} onclick={()=>chooseFilter(filter === 'video' ? 'all' : 'video')}><Icon name="video" size={18}/>Videos</button>
+          <button class="sidebar-link" class:active={tab==='files'&&filter === 'text'} onclick={()=>chooseFilter(filter === 'text' ? 'all' : 'text')}><Icon name="text" size={18}/>Documents</button>
+          <button class="sidebar-link" class:active={tab==='conversions'} aria-label="Conversions" onclick={()=>chooseTab('conversions')}><Icon name="refresh" size={18}/>Conversions{#if conversions.length}<span class="count-badge">{conversions.length}</span>{/if}</button>
+        </nav>
+        <div class="sidebar-bottom">
+          <button class="sidebar-link" onclick={openSettings}><Icon name="settings" size={18}/>Preferences</button>
+          <button class="sidebar-link" onclick={openMigration} disabled={writeDisabled||converting} title={source?.type==='handle'?'Create a verified copy in another vault format':'Migration requires native folder access in a compatible browser'}><Icon name="move" size={18}/>Migrate vault</button>
+          <button class="sidebar-link open-another" onclick={chooseVault} disabled={importing||scanningImport||mutating}><Icon name="plus" size={18}/>Open another vault</button>
+        </div>
       </aside>
-      <main class="explorer" class:has-preview={selected} class:preview-expanded={expanded&&tab==='files'}>
+      <main class="explorer">
         <div class="explorer-content" bind:this={explorerContent}>
           {#if tab==='conversions'}
-            <div class="explorer-heading"><div><div class="eyebrow">PENDING JOBS</div><h1>Conversions</h1><p>{conversions.length} pending</p></div></div>
+            <div class="explorer-heading"><div><h1>Conversions</h1><p>{conversions.length} pending</p></div></div>
             <p class="preview-note">Conversions stay available while you browse. Locking or closing the vault cancels jobs and discards unsaved results.</p>
             {#if notice}<div class="notice-banner" role="status">{notice}</div>{/if}
             {#if !conversions.length}<div class="files-empty"><Icon name="refresh" size={44}/><h2>No pending conversions</h2><p>Choose Convert from an image, video or audio file’s menu.</p></div>{/if}
             {#each conversions as job (job.id)}<div class="conversion-job"><div><h2>{job.entry.name}</h2><p>{job.status}{job.status==='Converting'?` · ${Math.round(job.progress*100)}%`:''}</p>{#if job.status==='Converting'}<progress max="1" value={job.progress} aria-label={`Converting ${job.entry.name}`}></progress>{/if}</div><div><button class="small-button" disabled={busy} onclick={()=>{if(canLeaveEditor())activeConversion=job.id;}}>{job.status==='Ready for review'?'Review':'Open'}</button><button class="small-button" disabled={convertingSave} onclick={()=>removeConversion(job.id)}>Cancel</button></div></div>{/each}
           {:else}
           <nav class="breadcrumbs" aria-label="Breadcrumb">{#each breadcrumbs as crumb,index}{#if index}<Icon name="chevron" size={13}/>{/if}<button onclick={()=>navigate(breadcrumbs.slice(0,index+1))}>{index === 0 ? info.name : crumb.name}</button>{/each}</nav>
-          <div class="explorer-heading"><div><div class="eyebrow">FILES AND FOLDERS</div><h1>{currentDirectory === '' ? 'All files' : breadcrumbs.at(-1)!.name}</h1><p>{fileCount} {fileCount === 1 ? 'file' : 'files'}{folderCount ? ` · ${folderCount} ${folderCount === 1 ? 'folder' : 'folders'}` : ''}</p></div><div class="heading-actions"><button class="small-button" onclick={chooseImport} disabled={writeDisabled} title={source?.type === 'handle' ? 'Add files to this folder' : 'Adding files requires native folder access in a compatible browser'}><Icon name="plus" size={16}/>Add files</button><button class="small-button" onclick={chooseFolderImport} disabled={writeDisabled}><Icon name="folder" size={16}/>Add folder</button><button class="small-button" onclick={()=>openManager('mkdir')} disabled={writeDisabled}><Icon name="plus" size={16}/>New folder</button><button class="icon-button refresh-button" title="Refresh folder" disabled={loading || importing || scanningImport || mutating} onclick={()=>navigate([...breadcrumbs],'replace')}><Icon name="refresh"/></button></div></div>
-          {#if error}<div class="error-banner" role="alert">{error}</div>{/if}
-          {#if notice}<div class="notice-banner compact" role="status">{notice}<button class="icon-button" title="Dismiss" onclick={()=>notice=''}><Icon name="close" size={14}/></button></div>{/if}
+          <div class="explorer-heading"><div><h1>{currentDirectory === '' ? 'All files' : breadcrumbs.at(-1)!.name}</h1><p>{fileCount} {fileCount === 1 ? 'file' : 'files'}{folderCount ? ` · ${folderCount} ${folderCount === 1 ? 'folder' : 'folders'}` : ''}</p></div><div class="heading-actions"><button class="small-button primary" onclick={chooseImport} disabled={writeDisabled} title={source?.type === 'handle' ? 'Add files to this folder' : 'Adding files requires native folder access in a compatible browser'}><Icon name="plus" size={16}/>Add files</button><button class="small-button" onclick={chooseFolderImport} disabled={writeDisabled}><Icon name="folder" size={16}/>Add folder</button><button class="small-button" onclick={()=>openManager('mkdir')} disabled={writeDisabled}><Icon name="plus" size={16}/>New folder</button><button class="icon-button refresh-button" title="Refresh folder" disabled={loading || importing || scanningImport || mutating} onclick={()=>navigate([...breadcrumbs],'replace')}><Icon name="refresh"/></button></div></div>
+          {#if error&&!previewOpen}<div class="error-banner" role="alert">{error}</div>{/if}
+          {#if notice&&!previewOpen}<div class="notice-banner compact" role="status">{notice}<button class="icon-button" title="Dismiss" onclick={()=>notice=''}><Icon name="close" size={14}/></button></div>{/if}
           <div class="explorer-toolbar"><label class="search-field"><Icon name="search" size={17}/><input bind:this={searchInput} value={search} oninput={event=>{search=event.currentTarget.value;rememberView();}} placeholder="Find in this folder" aria-label="Find in this folder"/><kbd>⌘ K</kbd></label><select aria-label="Filter files" value={filter} onchange={event=>chooseFilter(event.currentTarget.value)}><option value="all">All types</option><option value="image">Pictures</option><option value="video">Videos</option><option value="audio">Audio</option><option value="text">Text</option></select><select aria-label="Sort files" value={sort} onchange={event=>{sort=event.currentTarget.value;rememberView();}}><option value="name">Name</option><option value="modified">Newest</option><option value="size">Largest</option></select>{#if source?.type==='handle'&&!selecting}<button class="small-button" disabled={writeDisabled} onclick={()=>selecting=true}>Select items</button>{/if}<div class="view-switch"><button class:active={view === 'grid'} aria-label="Gallery view" aria-pressed={view === 'grid'} onclick={()=>{view='grid';rememberView();}}><Icon name="grid" size={17}/></button><button class:active={view === 'list'} aria-label="List view" aria-pressed={view === 'list'} onclick={()=>{view='list';rememberView();}}><Icon name="list" size={18}/></button></div></div>
           {#if source?.type==='handle'&&(selecting||marked.length)}<div class="selection-toolbar"><label><input type="checkbox" aria-label="Select all visible items" checked={visible.length>0&&visible.every(entry=>marked.includes(entry.id))} disabled={writeDisabled||!visible.length} onchange={event=>marked=event.currentTarget.checked?visible.map(entry=>entry.id):[]}/>Select all</label>{#if markedEntries.length}<span>{markedEntries.length} selected</span><button class="small-button" disabled={writeDisabled} onclick={()=>openManager('move',markedEntries)}><Icon name="move" size={15}/>Move selected</button><button class="small-button danger-text" disabled={writeDisabled} onclick={()=>openManager('delete',markedEntries)}><Icon name="trash" size={15}/>Delete selected</button><button class="icon-button" aria-label="Clear selection" onclick={()=>{marked=[];selecting=false;selectionAnchor=undefined;}}><Icon name="close" size={15}/></button>{/if}<button class="small-button" onclick={()=>{marked=[];selecting=false;selectionAnchor=undefined;}}>Done selecting</button></div>{/if}
           {#if downloading&&downloadProgress}<div class="import-status"><div><span>{downloadProgress.stage==='preparing'?'Preparing download':'Downloading'} {downloadName}</span><button class="small-button" onclick={()=>downloadController?.abort()}>Cancel download</button></div><progress max="1" value={downloadProgress.stage==='preparing'?undefined:downloadProgress.totalBytes?downloadProgress.bytes/downloadProgress.totalBytes:downloadProgress.total?downloadProgress.completed/downloadProgress.total:0} aria-label="Download progress"></progress><p>{downloadProgress.stage==='preparing'?`${downloadProgress.completed} entries found`:`${formatSize(downloadProgress.bytes)} of ${formatSize(downloadProgress.totalBytes)}`} · Downloads are unencrypted. Folders include hidden files; links are saved as text. Locking cancels the download.</p></div>{/if}
@@ -631,10 +674,13 @@
           <div class="explorer-footer"><span><Icon name="shield" size={14}/>{source?.type === 'handle' ? 'Local vault' : 'Read-only vault'}</span><span>{streaming ? 'Media streaming ready' : streamingPending ? 'Starting media streaming' : 'In-memory previews'}<span class="status-dot"></span></span></div>
           {/if}
         </div>
-        {#if selected&&tab==='files'}{#key selected.id}<Preview entry={selected} {client} {streaming} {streamingPending} {streamingError} onretryStreaming={prepareStreaming} {expanded} onclose={dismissPreview} onnext={()=>adjacent(1)} onprevious={()=>adjacent(-1)} ontoggle={toggleExpanded} canWrite={source?.type==='handle'&&!busy&&!loading} ondownload={download} downloadDisabled={busy||loading||migrationBusy} onsave={saveEditedText} oneditstate={state=>editor=state} onage={entry=>openAge('decrypt',entry)}/>{/key}{/if}
       </main>
     </div>
   </div>
+{/if}
+
+{#if previewOpen && selected && client && info}{#key selected.id}<Preview entry={selected} {client} {streaming} {streamingPending} {streamingError} onretryStreaming={prepareStreaming} {expanded} onclose={dismissPreview} onnext={()=>adjacent(1)} onprevious={()=>adjacent(-1)} ontoggle={toggleExpanded} canWrite={source?.type==='handle'&&!busy&&!loading} ondownload={download} downloadDisabled={busy||loading||migrationBusy} onsave={saveEditedText} oneditstate={state=>editor=state} onage={entry=>openAge('decrypt',entry)} position={selectedPosition} count={fileList.length} onpreferences={openSettings} onlock={lock} inert={settings||Boolean(manager)||Boolean(conversionEntry)||migrationOpen||Boolean(ageJob)}/>{/key}
+  {#if (error||notice)&&!settings}<div class="viewer-toast" class:error={Boolean(error)} role={error?'alert':'status'}><span>{error||notice}</span><button class="icon-button" title="Dismiss" aria-label="Dismiss" onclick={()=>{error='';notice='';}}><Icon name="close" size={14}/></button></div>{/if}
 {/if}
 
 {#if unlocked && client && source?.type==='handle'}{#each conversions as job (job.id)}<ConversionDialog entry={job.entry} {client} root={source.handle} {streaming} active={activeConversion===job.id} onstatus={(status,progress)=>{job.status=status;job.progress=progress;}} onbackground={backgroundConversion} onclose={()=>removeConversion(job.id)} onlock={lock} oncommit={(result,remove,stamp,signal)=>commitConversion(job,result,remove,stamp,signal)}/>{/each}{/if}
